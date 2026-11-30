@@ -13,11 +13,34 @@ import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-WEEKLY_ZH = ROOT / "outputs" / "weekly" / "2026-11-23.zh.md"
-WEEKLY_EN = ROOT / "outputs" / "weekly" / "2026-11-23.en.md"
 # Approved drafts copied verbatim. A mismatch means the source was edited.
-ZH_SHA = "4cea6ea39e72d242631418a1153df580a430833a7a2e6abe623be005aafc0079"
-EN_SHA = "62493bfd00dc8d4fbb9d9cae6a1a2a4e8d922780d5212496ffbb15586221a0db"
+WEEKLIES = (
+    {
+        "date": "2026-11-23",
+        "zh": ROOT / "outputs" / "weekly" / "2026-11-23.zh.md",
+        "en": ROOT / "outputs" / "weekly" / "2026-11-23.en.md",
+        "zh_sha": "4cea6ea39e72d242631418a1153df580a430833a7a2e6abe623be005aafc0079",
+        "en_sha": "62493bfd00dc8d4fbb9d9cae6a1a2a4e8d922780d5212496ffbb15586221a0db",
+        "zh_title": "一周 AI 大事（2026-11-16–11-22，北京时间）",
+        "en_title": "Weekly AI Brief: 16–22 November 2026 (Beijing time)",
+    },
+    {
+        "date": "2026-11-30",
+        "zh": ROOT / "outputs" / "weekly" / "2026-11-30.zh.md",
+        "en": ROOT / "outputs" / "weekly" / "2026-11-30.en.md",
+        "zh_sha": "ec791714cc2a8157ea3b1001e3cb8012f98f49f7688be7446f7fe9ef457d0cc9",
+        "en_sha": "1cb397a6d208bd151dad7785488f3da78bbaf94f678d5a2b8f37d39f1b04651c",
+        "zh_title": "一周 AI 大事（2026-11-23–11-29，北京时间）",
+        "en_title": "Weekly AI Brief: 23–29 November 2026 (Beijing time)",
+    },
+)
+# Aliases kept for the first weekly, whose SHA is still pinned.
+WEEKLY_ZH = WEEKLIES[0]["zh"]
+WEEKLY_EN = WEEKLIES[0]["en"]
+ZH_SHA = WEEKLIES[0]["zh_sha"]
+EN_SHA = WEEKLIES[0]["en_sha"]
+# Current daily count in outputs/; do not keep a stale 37.
+DAILY_COUNT = 44
 REPO = "https://github.com/yuzhang-ai/ai-daily"
 URL = re.compile(r"\((https?://[^)\s]+)\)")
 HREF = re.compile(r'href="(https?://[^"]+)"')
@@ -63,10 +86,18 @@ class WeeklyPublish(unittest.TestCase):
         cls.out = pathlib.Path(cls.tmp.name)
         cls.build = load_build(cls.out)
         cls.build.main()
-        cls.zh_src = WEEKLY_ZH.read_text(encoding="utf-8")
-        cls.en_src = WEEKLY_EN.read_text(encoding="utf-8")
-        cls.zh_page = (cls.out / "weekly-2026-11-23.html").read_text(encoding="utf-8")
-        cls.en_page = (cls.out / "en" / "weekly-2026-11-23.html").read_text(encoding="utf-8")
+        cls.weeklies = []
+        for item in WEEKLIES:
+            rec = dict(item)
+            rec["zh_src"] = item["zh"].read_text(encoding="utf-8")
+            rec["en_src"] = item["en"].read_text(encoding="utf-8")
+            rec["zh_page"] = (cls.out / f"weekly-{item['date']}.html").read_text(encoding="utf-8")
+            rec["en_page"] = (cls.out / "en" / f"weekly-{item['date']}.html").read_text(encoding="utf-8")
+            cls.weeklies.append(rec)
+        cls.zh_src = cls.weeklies[0]["zh_src"]
+        cls.en_src = cls.weeklies[0]["en_src"]
+        cls.zh_page = cls.weeklies[0]["zh_page"]
+        cls.en_page = cls.weeklies[0]["en_page"]
         cls.zh_index = (cls.out / "index.html").read_text(encoding="utf-8")
         cls.en_index = (cls.out / "en" / "index.html").read_text(encoding="utf-8")
         cls.dates = sorted(p.name[9:-3] for p in (ROOT / "outputs").glob("AI-Daily-*.md"))
@@ -76,36 +107,42 @@ class WeeklyPublish(unittest.TestCase):
         cls.tmp.cleanup()
 
     def test_sources_are_the_approved_drafts(self):
-        self.assertEqual(hashlib.sha256(WEEKLY_ZH.read_bytes()).hexdigest(), ZH_SHA)
-        self.assertEqual(hashlib.sha256(WEEKLY_EN.read_bytes()).hexdigest(), EN_SHA)
+        for item in WEEKLIES:
+            self.assertEqual(hashlib.sha256(item["zh"].read_bytes()).hexdigest(), item["zh_sha"], item["date"])
+            self.assertEqual(hashlib.sha256(item["en"].read_bytes()).hexdigest(), item["en_sha"], item["date"])
 
-    def test_daily_count_stays_37_each_language(self):
-        self.assertEqual(len(self.dates), 37)
+    def test_daily_count_matches_outputs_each_language(self):
+        self.assertEqual(len(self.dates), DAILY_COUNT)
         zh_pages = sorted(p.name for p in self.out.glob("20*.html"))
         en_pages = sorted(p.name for p in (self.out / "en").glob("20*.html"))
         self.assertEqual(zh_pages, [f"{d}.html" for d in self.dates])
         self.assertEqual(en_pages, [f"{d}.html" for d in self.dates])
-        self.assertEqual(list(self.out.glob("weekly-*.html")), [self.out / "weekly-2026-11-23.html"])
-        self.assertEqual(list((self.out / "en").glob("weekly-*.html")),
-                         [self.out / "en" / "weekly-2026-11-23.html"])
-        for page in list(self.out.glob("*.html")) + list((self.out / "en").glob("*.html")):
-            text = page.read_text(encoding="utf-8")
-            self.assertNotIn("第 38 期", text, page.name)
-            self.assertNotIn("Issue 38", text, page.name)
+        self.assertEqual(
+            sorted(p.name for p in self.out.glob("weekly-*.html")),
+            [f"weekly-{item['date']}.html" for item in WEEKLIES],
+        )
+        self.assertEqual(
+            sorted(p.name for p in (self.out / "en").glob("weekly-*.html")),
+            [f"weekly-{item['date']}.html" for item in WEEKLIES],
+        )
 
     def test_archive_counts_dailies_separately_from_the_weekly(self):
         zh_counts = [int(n) for n in re.findall(r"<span>(\d+) 期</span>", self.zh_index)]
         en_counts = [int(n) for n in re.findall(r"<span>(\d+) issues</span>", self.en_index)]
-        self.assertEqual(sum(zh_counts) + 1, 37)  # hero is the latest daily, not in a month span
-        self.assertEqual(sum(en_counts) + 1, 37)
-        self.assertIn(">周报<span>1 篇</span>", self.zh_index)
-        self.assertIn(">Weekly<span>1 weekly</span>", self.en_index)
+        self.assertEqual(sum(zh_counts) + 1, DAILY_COUNT)  # hero is the latest daily, not in a month span
+        self.assertEqual(sum(en_counts) + 1, DAILY_COUNT)
+        self.assertIn(">周报<span>2 篇</span>", self.zh_index)
+        self.assertIn(">Weekly<span>2 weeklies</span>", self.en_index)
         self.assertIn('href="#weekly"', self.zh_index)
         self.assertIn('href="#weekly"', self.en_index)
-        self.assertIn('href="weekly-2026-11-23.html"', self.zh_index)
-        self.assertIn('href="weekly-2026-11-23.html"', self.en_index)
-        self.assertIn("一周 AI 大事（2026-11-16–11-22，北京时间）", self.zh_index)
-        self.assertIn("Weekly AI Brief: 16–22 November 2026 (Beijing time)", self.en_index)
+        for item in WEEKLIES:
+            self.assertIn(f'href="weekly-{item["date"]}.html"', self.zh_index)
+            self.assertIn(f'href="weekly-{item["date"]}.html"', self.en_index)
+            self.assertIn(item["zh_title"], self.zh_index)
+            self.assertIn(item["en_title"], self.en_index)
+        # Latest daily is issue 44; the 23 November daily remains issue 37 in the archive.
+        self.assertIn("第 44 期", self.zh_index)
+        self.assertIn("Issue 44", self.en_index)
         self.assertIn("第 37 期", self.zh_index)
         self.assertIn("Issue 37", self.en_index)
 
@@ -116,16 +153,20 @@ class WeeklyPublish(unittest.TestCase):
         self.assertIn('href="index.html#weekly"', en_daily)
         self.assertIn(">周报</a>", daily)
         self.assertIn(">Weekly</a>", en_daily)
-        self.assertIn('href="en/weekly-2026-11-23.html"', self.zh_page)
-        self.assertIn('hreflang="en"', self.zh_page)
-        self.assertIn('href="../weekly-2026-11-23.html"', self.en_page)
-        self.assertIn('hreflang="zh-CN"', self.en_page)
-        self.assertIn('href="index.html#weekly"', self.zh_page)
-        self.assertIn('href="index.html#weekly"', self.en_page)
-        self.assertIn(">返回周报</a>", self.zh_page)
-        self.assertIn(">Back to weeklies</a>", self.en_page)
-        self.assertNotIn("第 37 期", self.zh_page)
-        self.assertNotIn("Issue 37", self.en_page)
+        for rec in self.weeklies:
+            self.assertIn(f'href="en/weekly-{rec["date"]}.html"', rec["zh_page"])
+            self.assertIn('hreflang="en"', rec["zh_page"])
+            self.assertIn(f'href="../weekly-{rec["date"]}.html"', rec["en_page"])
+            self.assertIn('hreflang="zh-CN"', rec["en_page"])
+            self.assertIn('href="index.html#weekly"', rec["zh_page"])
+            self.assertIn('href="index.html#weekly"', rec["en_page"])
+            self.assertIn(">返回周报</a>", rec["zh_page"])
+            self.assertIn(">Back to weeklies</a>", rec["en_page"])
+            # Weekly pages are not numbered in the daily issue sequence.
+            self.assertNotIn("第 37 期", rec["zh_page"])
+            self.assertNotIn("Issue 37", rec["en_page"])
+            self.assertNotIn("第 44 期", rec["zh_page"])
+            self.assertNotIn("Issue 44", rec["en_page"])
 
     def test_nov23_daily_is_unchanged_in_shape(self):
         page = (self.out / "2026-11-23.html").read_text(encoding="utf-8")
@@ -147,18 +188,20 @@ class WeeklyPublish(unittest.TestCase):
                 self.assertIn('id="s1"', doc)
 
     def test_weekly_prose_urls_and_numbers_match_the_source(self):
-        for src, page in ((self.zh_src, self.zh_page), (self.en_src, self.en_page)):
-            self.assertEqual(markdown_plain(src), html_plain(page))
-            self.assertEqual(
-                sorted(URL.findall(src)),
-                sorted(u for u in HREF.findall(page) if u != REPO),
-            )
-            # Visible numbers follow the prose. Identifiers that exist only inside URLs are
-            # covered by the URL list above; the kicker date is chrome, not article text.
-            self.assertEqual(NUM.findall(markdown_plain(src)), NUM.findall(html_plain(page)))
-            for text, url in LINK.findall(src):
-                self.assertIn(f'href="{url}"', page)
-                self.assertIn(text, page)
+        for rec in self.weeklies:
+            for src, page in ((rec["zh_src"], rec["zh_page"]), (rec["en_src"], rec["en_page"])):
+                self.assertEqual(markdown_plain(src), html_plain(page), rec["date"])
+                self.assertEqual(
+                    sorted(URL.findall(src)),
+                    sorted(u for u in HREF.findall(page) if u != REPO),
+                    rec["date"],
+                )
+                # Visible numbers follow the prose. Identifiers that exist only inside URLs are
+                # covered by the URL list above; the kicker date is chrome, not article text.
+                self.assertEqual(NUM.findall(markdown_plain(src)), NUM.findall(html_plain(page)), rec["date"])
+                for text, url in LINK.findall(src):
+                    self.assertIn(f'href="{url}"', page)
+                    self.assertIn(text, page)
 
 
 if __name__ == "__main__":
