@@ -40,7 +40,7 @@ WEEKLY_EN = WEEKLIES[0]["en"]
 ZH_SHA = WEEKLIES[0]["zh_sha"]
 EN_SHA = WEEKLIES[0]["en_sha"]
 # Current daily count in outputs/; do not keep a stale 37.
-DAILY_COUNT = 45
+DAILY_COUNT = 46
 REPO = "https://github.com/yuzhang-ai/ai-daily"
 URL = re.compile(r"\((https?://[^)\s]+)\)")
 HREF = re.compile(r'href="(https?://[^"]+)"')
@@ -140,9 +140,9 @@ class WeeklyPublish(unittest.TestCase):
             self.assertIn(f'href="weekly-{item["date"]}.html"', self.en_index)
             self.assertIn(item["zh_title"], self.zh_index)
             self.assertIn(item["en_title"], self.en_index)
-        # Latest daily is issue 45; the 23 November daily remains issue 37 in the archive.
-        self.assertIn("第 45 期", self.zh_index)
-        self.assertIn("Issue 45", self.en_index)
+        # Latest daily is issue 46; the 23 November daily remains issue 37 in the archive.
+        self.assertIn("第 46 期", self.zh_index)
+        self.assertIn("Issue 46", self.en_index)
         self.assertIn("第 37 期", self.zh_index)
         self.assertIn("Issue 37", self.en_index)
 
@@ -165,8 +165,8 @@ class WeeklyPublish(unittest.TestCase):
             # Weekly pages are not numbered in the daily issue sequence.
             self.assertNotIn("第 37 期", rec["zh_page"])
             self.assertNotIn("Issue 37", rec["en_page"])
-            self.assertNotIn("第 45 期", rec["zh_page"])
-            self.assertNotIn("Issue 45", rec["en_page"])
+            self.assertNotIn("第 46 期", rec["zh_page"])
+            self.assertNotIn("Issue 46", rec["en_page"])
 
     def test_nov23_daily_is_unchanged_in_shape(self):
         page = (self.out / "2026-11-23.html").read_text(encoding="utf-8")
